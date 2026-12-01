@@ -1,3 +1,4 @@
+<!-- 2026.12.01 Ver.6.1 タイムの省略入力と1桁修正に対応 -->
 <!-- 2026.11.22 Ver.6.0 変更前の時刻を見ながら時・分のダイヤルで選択 -->
 <!-- 2026.11.22 Ver.5.9 変更前・変更後の時刻を同じ入力パネルに表示 -->
 <!-- 2026.11.22 Ver.5.8 記録時刻の変更画面に変更前の時刻を表示 -->
@@ -354,8 +355,9 @@ body.editingRow #bar { display: none; }
   width: 100%; min-height: 68px; padding: 8px; resize: vertical;
   font: inherit; font-size: 16px; border: 1px solid #9AA3AE; border-radius: 8px;
 }
-#timeKeys:not([hidden]) { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
-#bar #timeKeys button { padding: 0; font-size: 18px; }
+.timeKeys:not([hidden]) { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; align-items: center; }
+#bar .timeKeys button, .editor .timeKeys button { height: 46px; padding: 0; font-size: 18px; touch-action: manipulation; }
+#bar .timeKeys .timeKeyOne, .editor .timeKeys .timeKeyOne { height: 62px; font-size: 23px; }
 .entry.photo figure {
   margin: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 8px;
 }
@@ -596,10 +598,10 @@ body.editingRow #bar { display: none; }
 <!-- 本文 -->
 <main id="main">
   <!-- 2026.11.16 変更：文言を日付×場所に合わせた -->
-  <div id="empty"><span id="emptyMessage">まだ記録がありません。<br>「＋新規」から、日付と場所のページを作成してください。</span><span id="emptyVer">Ver.6.0  nakaZ</span></div>
+  <div id="empty"><span id="emptyMessage">まだ記録がありません。<br>「＋新規」から、日付と場所のページを作成してください。</span><span id="emptyVer">Ver.6.1  nakaZ</span></div>
   <section id="info" hidden>
     <!-- 2026.11.16 変更：バージョン表示 Ver.3.0 -->
-    <div id="infoHead"><span id="infoDate"></span><span id="ver">Ver.6.0  nakaZ</span></div>
+    <div id="infoHead"><span id="infoDate"></span><span id="ver">Ver.6.1  nakaZ</span></div>
     <!-- 2026.11.18 Ver.5.0 追加：○○さんの記録 -->
     <div id="infoOwner" hidden></div>
     <div id="infoPractice"></div>
@@ -621,16 +623,15 @@ body.editingRow #bar { display: none; }
   <!-- 2026.11.16 追加：練習内容の選択（前回の選択を引き継ぐ） -->
   <div id="practiceHost"></div>
   <div id="preview"></div>
-  <!-- 2026.11.16 Ver.3.1 変更：数字キーパッドと「123」切替ボタンを廃止 -->
   <form id="entryForm" autocomplete="off">
     <div id="entryActions">
-      <input id="entry" type="text" inputmode="none" readonly aria-label="タイム"
+      <input id="entry" type="text" inputmode="none" aria-label="タイム"
         aria-controls="timeKeys" aria-expanded="false" placeholder="タイム 1/02/333">
       <button id="memoBtn" class="btn sub" type="button" aria-controls="entryMemo" aria-expanded="false">メモ</button>
       <button class="btn" type="submit">登録</button>
       <button id="photoBtn" class="btn sub" type="button" aria-label="写真を追加">📷</button>
     </div>
-    <div id="timeKeys" role="group" aria-label="タイム入力" hidden></div>
+    <div id="timeKeys" class="timeKeys" role="group" aria-label="タイム入力" hidden></div>
     <textarea id="entryMemo" rows="2" lang="ja" inputmode="text" aria-label="メモ" placeholder="感想や気づき" hidden></textarea>
   </form>
   </div>
@@ -741,15 +742,6 @@ body.editingRow #bar { display: none; }
   var OTHER = 'その他';
   // 2026.11.17 Ver.4.2 追加：練習内容が未選択のときのメッセージ（下の入力欄・修正欄・挿入欄で共用）
   var NEED_PRACTICE_MSG = '練習を選んでください（「▼ 何の練習？」から）';
-  // 2026.11.17 Ver.4.7 追加：タイム入力欄で最初に出すキーボードの種類
-  // iPhone / iPad では inputmode="numeric" にすると、数字と記号（「/」を含む）の面から始まり、文字のキーボードへも切り替えられる。
-  // Android などでは numeric にすると数字だけのキーボードになり、メモが書けなくなるため、これまでどおり text のままにする。
-  var IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent || '') ||
-    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  // 2026.11.17 Ver.4.8 変更：実機（iPhone）で確認した結果、inputmode="numeric" は数字だけのテンキーになり、
-  // 日本語へ切り替えられずメモが書けなかった。そのため、すべての端末で文字のキーボード（text）に戻す。
-  // （旧：var TIME_INPUTMODE = IS_IOS ? 'numeric' : 'text';）
-  var TIME_INPUTMODE = 'text';
   var WEATHERS = ['晴れ', '曇り', '雨'];
   var WD = ['日', '月', '火', '水', '木', '金', '土'];
 
@@ -1314,10 +1306,7 @@ body.editingRow #bar { display: none; }
       if (p[1].length > 2) return '秒は2桁までです' + ex;
       if (p[1] !== '' && Number(p[1]) > 59) return '秒は59までです' + ex;
     }
-    if (p.length === 3) {
-      if (p[1] === '') return '先に「秒」の数字を入れてください' + ex;
-      if (p[2].length > 3) return '秒以下は3桁までです' + ex;
-    }
+    if (p.length === 3 && p[2].length > 3) return '秒以下は3桁までです' + ex;
     return '';
   }
   // 2026.11.16 Ver.3.4 追加：登録時のチェック。数字と「／」だけで、タイムの形にならない入力（貼り付け等）をはじく
@@ -1325,14 +1314,11 @@ body.editingRow #bar { display: none; }
     var v = norm(raw);
     if (!/^[0-9\/]+$/.test(v) || v.indexOf('/') < 0) return '';
     if (parseTime(v)) return '';
-    var m = /^(\d{0,2})\/(\d{1,2})\/(\d{1,3})$/.exec(v);
-    if (m && Number(m[2]) > 59) return '秒は59までです（例：1/02/333）';
-    return 'タイムの形が違います（例：1/02/333）';
+    return liveCheck(v) || 'タイムの形が違います（例：1/02/333）';
   }
-  // 1/02/333 → 1分02秒333（秒以下が3桁未満なら右を0で埋める：36 → 360）
+  // スラッシュで区切り、空欄は0、ミリ秒の不足桁は右側を0で埋める。
   function parseTime(v) {
-    // 2026.11.16 Ver.3.5 変更：分を省略した「/50/222」は 0分50秒222 として扱う（0/50/222 と同じ）
-    var m = /^(\d{0,2})\/(\d{1,2})\/(\d{1,3})$/.exec(v);
+    var m = /^(\d{0,2})\/(\d{0,2})\/(\d{0,3})$/.exec(v);
     if (!m) return null;
     var min = m[1] === '' ? 0 : Number(m[1]);
     var sec = Number(m[2]);
@@ -1341,7 +1327,7 @@ body.editingRow #bar { display: none; }
     while (ms3.length < 3) ms3 += '0';
     return {
       ms: min * 60000 + sec * 1000 + Number(ms3),
-      text: min + '分' + pad2(sec) + '秒' + ms3
+      text: min + '分' + (sec === 0 ? '0' : pad2(sec)) + '秒' + ms3
     };
   }
   // 2026.11.13 変更：入力文字から記録（タイム or メモ）を作る
@@ -1421,30 +1407,54 @@ body.editingRow #bar { display: none; }
     var api = {
       show: show,
       warn: warn,
-      reset: function () { prev = ''; inp.value = ''; pv.textContent = ''; grow(); },
-      // 2026.11.13 変更：キーパッド用（末尾に1文字追加／1文字消す）
-      append: function (ch) {
-        var v = inp.value + ch;
-        var why = liveCheck(v);
-        if (!why) { inp.value = v; prev = v; show(); }
-        else { warn(why); }
+      reset: function () { prev = ''; inp.value = ''; show(); },
+      insert: function (ch) {
+        var start = inp.selectionStart;
+        var end = inp.selectionEnd;
+        // 数字キーを押すとカーソルの右の数字を1桁だけ置き換える。
+        if (start === end && /^\d$/.test(ch) && /\d/.test(inp.value.charAt(end))) end++;
+        var why = liveCheck(inp.value.slice(0, start) + ch + inp.value.slice(end));
+        if (why) { warn(why); return; }
+        inp.setRangeText(ch, start, end, 'end');
+        apply();
       },
       backspace: function () {
-        var v = inp.value.slice(0, -1);
-        inp.value = v;
-        prev = v;
+        var start = inp.selectionStart;
+        var end = inp.selectionEnd;
+        if (start === end) start = Math.max(0, start - 1);
+        inp.setRangeText('', start, end, 'end');
+        prev = inp.value;
         show();
-      },
-      insertSlash: function () {
-        api.append('/');
-        inp.focus();
       }
     };
     inp._rules = api;
     return api;
   }
 
-  // 2026.11.16 Ver.3.1 変更：独自の数字キーパッドと入力方式の切替を廃止（通常キーボードのみ）
+  function attachTimeKeys(inp, keys, rules) {
+    keys.addEventListener('mousedown', function (e) { e.preventDefault(); });
+    '1234567890/⌫'.split('').forEach(function (key) {
+      var button = el('button', 'btn sub', key === '/' ? '／' : key);
+      button.type = 'button';
+      if (key === '1') button.classList.add('timeKeyOne');
+      if (key === '⌫') button.setAttribute('aria-label', '1文字削除');
+      button.addEventListener('click', function () {
+        if (key === '⌫') rules.backspace();
+        else rules.insert(key);
+      });
+      keys.appendChild(button);
+    });
+    inp.addEventListener('keydown', function (e) {
+      if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'Backspace') {
+        e.preventDefault();
+        rules.backspace();
+      } else if (/^[0-9/]$/.test(e.key)) {
+        e.preventDefault();
+        rules.insert(e.key);
+      }
+    });
+  }
 
   // 2026.11.16 追加：下の入力欄の練習内容（前回の選択を state.lastPractice から引き継ぐ）
   var barPractice = buildPracticeControl(state.lastPractice);
@@ -1503,17 +1513,13 @@ body.editingRow #bar { display: none; }
   // 2026.11.13 変更：修正・挿入用のエディタ行
   // 2026.11.16 変更：練習内容の選択を追加。onClick(入力値, 練習内容)
   // buttons: [{label, cls, submit, onClick(入力値, 練習内容)}]
-  // 2026.11.17 Ver.4.7 変更：inputMode（キーボードの種類）を受け取れるようにした。省略時はタイム用（TIME_INPUTMODE）
-  function buildEditor(initial, placeholder, buttons, practiceInit, inputMode, initialMemo) {
+  function buildEditor(initial, placeholder, buttons, practiceInit, timeOnly, initialMemo) {
     var form = el('form', 'editor');
     form.autocomplete = 'off';
     var row = el('div', 'erow');
-    var slash = el('button', 'btn sub', '／');
-    slash.type = 'button';
     var inp = el('textarea');
     inp.rows = 1;
-    // 2026.11.17 Ver.4.7 追加：タイムの修正・挿入は数字のキーボードから始める（メモの修正は文字のキーボード）
-    inp.setAttribute('inputmode', inputMode || TIME_INPUTMODE);
+    inp.setAttribute('inputmode', timeOnly ? 'none' : 'text');
     inp.value = initial;
     inp.placeholder = placeholder;
     var memoInput = null;
@@ -1538,9 +1544,15 @@ body.editingRow #bar { display: none; }
     };
     pc.onChange = function () { rules.show(); };
     rules.show();
-    slash.addEventListener('click', rules.insertSlash);
-    // 2026.11.17 Ver.4.7 変更：修正・挿入欄の「／」ボタンは使わないため表示しない（以前は row.appendChild(slash) で入力欄の左に出していた）
     row.appendChild(inp);
+    var keys;
+    if (timeOnly) {
+      inp.setAttribute('aria-label', 'タイム');
+      keys = el('div', 'timeKeys');
+      keys.setAttribute('role', 'group');
+      keys.setAttribute('aria-label', 'タイム入力');
+      attachTimeKeys(inp, keys, rules);
+    }
     var btns = el('div', 'ebtns' + (buttons.length > 3 ? ' four' : ''));
     buttons.forEach(function (b) {
       var bt = el('button', 'btn ' + (b.cls || '') + (b.submit ? ' primary' : ''), b.label);
@@ -1562,6 +1574,7 @@ body.editingRow #bar { display: none; }
     form.appendChild(row);
     if (memoInput) form.appendChild(memoInput);
     form.appendChild(pv);
+    if (keys) form.appendChild(keys);
     form.appendChild(pc.root);
     form.appendChild(btns);
     return form;
@@ -1750,8 +1763,7 @@ body.editingRow #bar { display: none; }
         }
       });
     }
-    // 2026.11.17 Ver.4.7 変更：メモの行を修正するときは文字のキーボード、タイムの行は数字のキーボードから始める
-    return buildEditor(orig, e.type === 'time' ? '1/02/333' : 'メモ', buttons, origPractice, TIME_INPUTMODE, origMemo);
+    return buildEditor(orig, e.type === 'time' ? '1/02/333' : 'メモ', buttons, origPractice, e.type === 'time', origMemo);
   }
 
   // 2026.11.16 変更：挿入時も練習内容を付ける（前回の選択を引き継ぐ）
@@ -2478,24 +2490,10 @@ body.editingRow #bar { display: none; }
       event.preventDefault();
       openTimeKeys();
       timeKeys.firstElementChild.focus();
-    } else if (event.key === 'Backspace') {
-      event.preventDefault();
-      rules.backspace();
-    } else if (/^[0-9/]$/.test(event.key)) {
-      rules.append(event.key);
     }
   });
 
-  '1234567890/⌫'.split('').forEach(function (key) {
-    var button = el('button', 'btn sub', key === '/' ? '／' : key);
-    button.type = 'button';
-    if (key === '⌫') button.setAttribute('aria-label', '1文字削除');
-    button.addEventListener('click', function () {
-      if (key === '⌫') rules.backspace();
-      else rules.append(key);
-    });
-    timeKeys.appendChild(button);
-  });
+  attachTimeKeys(entry, timeKeys, rules);
 
   memoBtn.addEventListener('click', function () {
     showTimeKeys(false);
