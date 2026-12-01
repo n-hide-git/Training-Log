@@ -1,3 +1,4 @@
+<!-- 2026.12.01 Ver.6.2 記録の挿入欄で数字キーパッドを表示 -->
 <!-- 2026.12.01 Ver.6.1 タイムの省略入力と1桁修正に対応 -->
 <!-- 2026.11.22 Ver.6.0 変更前の時刻を見ながら時・分のダイヤルで選択 -->
 <!-- 2026.11.22 Ver.5.9 変更前・変更後の時刻を同じ入力パネルに表示 -->
@@ -598,10 +599,10 @@ body.editingRow #bar { display: none; }
 <!-- 本文 -->
 <main id="main">
   <!-- 2026.11.16 変更：文言を日付×場所に合わせた -->
-  <div id="empty"><span id="emptyMessage">まだ記録がありません。<br>「＋新規」から、日付と場所のページを作成してください。</span><span id="emptyVer">Ver.6.1  nakaZ</span></div>
+  <div id="empty"><span id="emptyMessage">まだ記録がありません。<br>「＋新規」から、日付と場所のページを作成してください。</span><span id="emptyVer">Ver.6.2  nakaZ</span></div>
   <section id="info" hidden>
     <!-- 2026.11.16 変更：バージョン表示 Ver.3.0 -->
-    <div id="infoHead"><span id="infoDate"></span><span id="ver">Ver.6.1  nakaZ</span></div>
+    <div id="infoHead"><span id="infoDate"></span><span id="ver">Ver.6.2  nakaZ</span></div>
     <!-- 2026.11.18 Ver.5.0 追加：○○さんの記録 -->
     <div id="infoOwner" hidden></div>
     <div id="infoPractice"></div>
@@ -1445,7 +1446,7 @@ body.editingRow #bar { display: none; }
       keys.appendChild(button);
     });
     inp.addEventListener('keydown', function (e) {
-      if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (inp.inputMode !== 'none' || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'Backspace') {
         e.preventDefault();
         rules.backspace();
@@ -1513,13 +1514,14 @@ body.editingRow #bar { display: none; }
   // 2026.11.13 変更：修正・挿入用のエディタ行
   // 2026.11.16 変更：練習内容の選択を追加。onClick(入力値, 練習内容)
   // buttons: [{label, cls, submit, onClick(入力値, 練習内容)}]
-  function buildEditor(initial, placeholder, buttons, practiceInit, timeOnly, initialMemo) {
+  function buildEditor(initial, placeholder, buttons, practiceInit, inputKind, initialMemo) {
     var form = el('form', 'editor');
     form.autocomplete = 'off';
     var row = el('div', 'erow');
     var inp = el('textarea');
     inp.rows = 1;
-    inp.setAttribute('inputmode', timeOnly ? 'none' : 'text');
+    var useTimeKeys = inputKind === 'time' || inputKind === 'mixed';
+    inp.inputMode = useTimeKeys ? 'none' : 'text';
     inp.value = initial;
     inp.placeholder = placeholder;
     var memoInput = null;
@@ -1546,12 +1548,29 @@ body.editingRow #bar { display: none; }
     rules.show();
     row.appendChild(inp);
     var keys;
-    if (timeOnly) {
-      inp.setAttribute('aria-label', 'タイム');
+    if (useTimeKeys) {
+      inp.setAttribute('aria-label', inputKind === 'mixed' ? 'タイムまたはメモ' : 'タイム');
       keys = el('div', 'timeKeys');
       keys.setAttribute('role', 'group');
       keys.setAttribute('aria-label', 'タイム入力');
       attachTimeKeys(inp, keys, rules);
+    }
+    if (inputKind === 'mixed') {
+      var switchInput = el('button', 'btn sub', '文字入力');
+      switchInput.type = 'button';
+      switchInput.addEventListener('click', function () {
+        var start = inp.selectionStart;
+        var end = inp.selectionEnd;
+        var useText = inp.inputMode === 'none';
+        // タップの中で再フォーカスして、文字キーボードを開けるようにする。
+        inp.blur();
+        inp.inputMode = useText ? 'text' : 'none';
+        keys.hidden = useText;
+        switchInput.textContent = useText ? '数字入力' : '文字入力';
+        inp.focus();
+        inp.setSelectionRange(start, end);
+      });
+      row.appendChild(switchInput);
     }
     var btns = el('div', 'ebtns' + (buttons.length > 3 ? ' four' : ''));
     buttons.forEach(function (b) {
@@ -1763,7 +1782,7 @@ body.editingRow #bar { display: none; }
         }
       });
     }
-    return buildEditor(orig, e.type === 'time' ? '1/02/333' : 'メモ', buttons, origPractice, e.type === 'time', origMemo);
+    return buildEditor(orig, e.type === 'time' ? '1/02/333' : 'メモ', buttons, origPractice, e.type === 'time' ? 'time' : 'text', origMemo);
   }
 
   // 2026.11.16 変更：挿入時も練習内容を付ける（前回の選択を引き継ぐ）
@@ -1817,7 +1836,7 @@ body.editingRow #bar { display: none; }
       // 2026.11.16 Ver.4.1 追加：一番上が写真のときだけ、写真の上に挿入する切り替えボタン
       label: '写真の上に挿入', cls: 'sub',
       onClick: function () { editing = { id: e.id, mode: 'insertAbove' }; renderList(); }
-    }] : []), state.lastPractice);
+    }] : []), state.lastPractice, 'mixed');
     // 2026.11.16 Ver.4.0 追加：挿入欄にも 📷。選んだ写真を、この位置に挿入する
     var pbtn = el('button', 'btn sub', '📷');
     pbtn.type = 'button';
