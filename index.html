@@ -1,3 +1,4 @@
+<!-- 2026.12.01 Ver.6.3 写真の複数選択とまとめて保存に対応 -->
 <!-- 2026.12.01 Ver.6.2 記録の挿入欄で数字キーパッドを表示 -->
 <!-- 2026.12.01 Ver.6.1 タイムの省略入力と1桁修正に対応 -->
 <!-- 2026.11.22 Ver.6.0 変更前の時刻を見ながら時・分のダイヤルで選択 -->
@@ -599,10 +600,10 @@ body.editingRow #bar { display: none; }
 <!-- 本文 -->
 <main id="main">
   <!-- 2026.11.16 変更：文言を日付×場所に合わせた -->
-  <div id="empty"><span id="emptyMessage">まだ記録がありません。<br>「＋新規」から、日付と場所のページを作成してください。</span><span id="emptyVer">Ver.6.2  nakaZ</span></div>
+  <div id="empty"><span id="emptyMessage">まだ記録がありません。<br>「＋新規」から、日付と場所のページを作成してください。</span><span id="emptyVer">Ver.6.3  nakaZ</span></div>
   <section id="info" hidden>
     <!-- 2026.11.16 変更：バージョン表示 Ver.3.0 -->
-    <div id="infoHead"><span id="infoDate"></span><span id="ver">Ver.6.2  nakaZ</span></div>
+    <div id="infoHead"><span id="infoDate"></span><span id="ver">Ver.6.3  nakaZ</span></div>
     <!-- 2026.11.18 Ver.5.0 追加：○○さんの記録 -->
     <div id="infoOwner" hidden></div>
     <div id="infoPractice"></div>
@@ -693,7 +694,7 @@ body.editingRow #bar { display: none; }
   </section>
 </div>
 <!-- 2026.11.16 Ver.4.0 追加：写真の選択（隠し入力）と拡大表示 -->
-<input id="photoFile" type="file" accept="image/*" hidden>
+<input id="photoFile" type="file" accept="image/*" multiple hidden>
 <dialog id="photoDraft" aria-labelledby="photoDraftTitle">
   <form id="photoDraftForm">
     <h2 id="photoDraftTitle">コメントを付けますか？</h2>
@@ -968,9 +969,11 @@ body.editingRow #bar { display: none; }
   var photoDraftMemo = $('photoDraftMemo');
   var photoDraftStatus = $('photoDraftStatus');
   var pendingPhoto = null;
+  var readingPhoto = false;
   var savingPhoto = false;
 
   function pickPhoto(cb) {
+    if (readingPhoto || photoDraft.open) return;
     photoCb = cb;
     $('photoFile').value = '';
     $('photoFile').click();
@@ -984,25 +987,34 @@ body.editingRow #bar { display: none; }
   if (window.visualViewport) window.visualViewport.addEventListener('resize', sizePhotoDraft);
 
   $('photoFile').addEventListener('change', async function () {
-    var file = this.files && this.files[0];
+    var files = Array.from(this.files || []);
     var cb = photoCb;
     photoCb = null;
-    if (!file || !cb) return;
+    if (!files.length || !cb) return;
+    readingPhoto = true;
     toast('写真を取り込み中…');
     try {
-      var data = await shrinkImage(file);
-      if (photoDraft.open) return;
-      pendingPhoto = { data: data, add: cb };
+      var preview = await shrinkImage(files[0]);
+      pendingPhoto = { files: files, preview: preview, add: cb };
       photoDraftForm.reset();
       photoDraftForm.classList.remove('writing');
       photoDraftMemo.hidden = $('photoDraftSave').hidden = true;
       $('photoDraftWrite').hidden = $('photoDraftOnly').hidden = false;
+      var multiple = files.length > 1;
+      $('photoDraftTitle').textContent = multiple ? files.length + '枚の写真を追加' : 'コメントを付けますか？';
+      $('photoDraftWrite').textContent = multiple ? '共通コメントを書く' : 'コメントを書く';
+      $('photoDraftOnly').textContent = multiple ? 'まとめて保存' : '写真だけ保存';
+      $('photoDraftSave').textContent = multiple ? '全写真にコメントを付けて保存' : '写真とコメントを保存';
+      $('photoDraftImg').alt = multiple ? '1枚目の写真のプレビュー' : '追加する写真のプレビュー';
       photoDraftStatus.textContent = '';
-      $('photoDraftImg').src = data;
+      $('photoDraftImg').src = preview;
       sizePhotoDraft();
       photoDraft.showModal();
     } catch (err) {
+      pendingPhoto = null;
       toast('写真を読み込めませんでした');
+    } finally {
+      readingPhoto = false;
     }
   });
 
@@ -1026,23 +1038,29 @@ body.editingRow #bar { display: none; }
   async function savePhotoDraft(memo) {
     if (!pendingPhoto || savingPhoto) return;
     var draft = pendingPhoto;
-    var pid = 'ph' + uid();
-    var entry = { id: uid(), type: 'photo', photoId: pid, text: '写真', practice: '', createdAt: Date.now(), updatedAt: null };
-    if (memo) entry.memo = memo;
+    var entries = [];
     savingPhoto = true;
     Array.prototype.forEach.call(photoDraftForm.elements, function (control) { control.disabled = true; });
-    photoDraftStatus.textContent = '写真を保存中…';
     try {
-      await putPhoto(pid, draft.data);
-      photoCache[pid] = draft.data;
-      if (!draft.add(entry)) {
-        releasePhoto(entry);
-        photoDraftStatus.textContent = '記録を保存できませんでした';
-        return;
+      for (var i = 0; i < draft.files.length; i++) {
+        photoDraftStatus.textContent = draft.files.length > 1
+          ? '写真を保存中… ' + (i + 1) + ' / ' + draft.files.length
+          : '写真を保存中…';
+        var data = i === 0 ? draft.preview : await shrinkImage(draft.files[i]);
+        var pid = 'ph' + uid();
+        var entry = { id: uid(), type: 'photo', photoId: pid, text: '写真', practice: '', createdAt: Date.now(), updatedAt: null };
+        if (memo) entry.memo = memo;
+        await putPhoto(pid, data);
+        entries.push(entry);
+        photoCache[pid] = data;
       }
+      if (!draft.add(entries)) throw new Error('記録を保存できませんでした');
       photoDraft.close();
-      toast(memo ? '写真とコメントを追加しました' : '写真を追加しました');
+      toast(entries.length > 1 ? entries.length + '枚の写真を追加しました' : (memo ? '写真とコメントを追加しました' : '写真を追加しました'));
     } catch (err) {
+      entries.forEach(function (entry) {
+        if (!photoStillUsed(entry.photoId)) releasePhoto(entry);
+      });
       photoDraftStatus.textContent = '写真を保存できませんでした';
     } finally {
       savingPhoto = false;
@@ -1097,17 +1115,20 @@ body.editingRow #bar { display: none; }
   $('entryForm').addEventListener('mousedown', function (ev) {
     if (ev.target.closest && ev.target.closest('button')) ev.preventDefault();
   });
+  function savePhotoEntries(page, position, entries) {
+    var previous = page.entries;
+    page.entries = previous.slice(0, position).concat(entries, previous.slice(position));
+    if (save()) return true;
+    page.entries = previous;
+    return false;
+  }
+
   // 下の入力欄の 📷：記録の流れの最後に追加する（キーボードは出さない）
   $('photoBtn').addEventListener('click', function () {
     var p = currentPage();
     if (!p) return;
-    pickPhoto(function (pe) {
-      if (currentPage() !== p) return false;
-      p.entries.push(pe);
-      if (!save()) {
-        p.entries.pop();
-        return false;
-      }
+    pickPhoto(function (entries) {
+      if (currentPage() !== p || !savePhotoEntries(p, p.entries.length, entries)) return false;
       editing = null;
       renderList();
       main.scrollTop = main.scrollHeight;
@@ -1842,16 +1863,12 @@ body.editingRow #bar { display: none; }
     pbtn.type = 'button';
     pbtn.setAttribute('aria-label', '写真を挿入');
     pbtn.addEventListener('click', function () {
-      pickPhoto(function (pe) {
+      pickPhoto(function (entries) {
         var idx = indexOfEntry(p, e.id);
         if (idx < 0 || currentPage() !== p) return false;
         var keep = main.scrollTop;
         var position = above ? idx : idx + 1;
-        p.entries.splice(position, 0, pe);
-        if (!save()) {
-          p.entries.splice(position, 1);
-          return false;
-        }
+        if (!savePhotoEntries(p, position, entries)) return false;
         editing = null;
         renderList();
         main.scrollTop = keep;
