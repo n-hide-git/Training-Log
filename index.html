@@ -1,3 +1,4 @@
+<!-- 2026.12.02 Ver.6.4 練習の選択肢を編集して端末に保存 -->
 <!-- 2026.12.01 Ver.6.3 写真の複数選択とまとめて保存に対応 -->
 <!-- 2026.12.01 Ver.6.2 記録の挿入欄で数字キーパッドを表示 -->
 <!-- 2026.12.01 Ver.6.1 タイムの省略入力と1桁修正に対応 -->
@@ -297,13 +298,13 @@ body.editingRow #bar { display: none; }
 .entry.photo .body .pmiss { padding: 18px 10px; color: var(--sub); font-size: 14px; background: #eef2f6; border-radius: 8px; }
 #photoView { position: fixed; inset: 0; z-index: 50; background: rgba(10, 14, 20, .94); display: flex; flex-direction: column; }
 #photoView[hidden] { display: none; }
-#photoDraft {
+#photoDraft, #practiceDialog {
   width: min(440px, calc(100% - 24px)); max-height: calc(var(--photoViewport, 100dvh) - 24px);
   padding: 14px; border: 1px solid var(--line); border-radius: 12px;
   color: var(--text); background: #fff; overscroll-behavior: contain;
 }
-#photoDraft::backdrop { background: rgba(10, 14, 20, .68); }
-#photoDraft h2 { margin: 0 0 10px; font-size: 19px; }
+#photoDraft::backdrop, #practiceDialog::backdrop { background: rgba(10, 14, 20, .68); }
+#photoDraft h2, #practiceDialog h2 { margin: 0 0 10px; font-size: 19px; }
 #photoDraftImg { display: block; width: 100%; height: min(220px, 30dvh); object-fit: contain; background: #edf2f7; border-radius: 6px; }
 #photoDraftForm.writing #photoDraftImg { height: min(130px, 24dvh); }
 #photoDraftActions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
@@ -338,6 +339,10 @@ body.editingRow #bar { display: none; }
 .pcontrol .psel.need, .pcontrol .pother.need,
 #entrySet .pcontrol .psel.need, #entrySet .pcontrol .pother.need { border: 3px solid var(--danger); background: #FFF1F1; }
 .editor .pcontrol { margin: 6px 0 0; }
+#practiceHost { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+#practiceHost .pcontrol { flex: 1; min-width: 0; margin: 0; }
+#bar #practiceEdit { height: 40px; flex: none; }
+#practiceDialog label { display: block; margin-bottom: 6px; }
 
 /* ===== 固定フッター（入力） ===== */
 #bar {
@@ -600,10 +605,10 @@ body.editingRow #bar { display: none; }
 <!-- 本文 -->
 <main id="main">
   <!-- 2026.11.16 変更：文言を日付×場所に合わせた -->
-  <div id="empty"><span id="emptyMessage">まだ記録がありません。<br>「＋新規」から、日付と場所のページを作成してください。</span><span id="emptyVer">Ver.6.3  nakaZ</span></div>
+  <div id="empty"><span id="emptyMessage">まだ記録がありません。<br>「＋新規」から、日付と場所のページを作成してください。</span><span id="emptyVer">Ver.6.4  nakaZ</span></div>
   <section id="info" hidden>
     <!-- 2026.11.16 変更：バージョン表示 Ver.3.0 -->
-    <div id="infoHead"><span id="infoDate"></span><span id="ver">Ver.6.3  nakaZ</span></div>
+    <div id="infoHead"><span id="infoDate"></span><span id="ver">Ver.6.4  nakaZ</span></div>
     <!-- 2026.11.18 Ver.5.0 追加：○○さんの記録 -->
     <div id="infoOwner" hidden></div>
     <div id="infoPractice"></div>
@@ -623,7 +628,9 @@ body.editingRow #bar { display: none; }
   <div id="entrySet">
   <div id="entrySetHead"><span class="step">①</span>何の練習？<span class="arrow">▶</span><span class="step">②</span>タイム・メモ<span class="setnote">（この1セットで記録）</span></div>
   <!-- 2026.11.16 追加：練習内容の選択（前回の選択を引き継ぐ） -->
-  <div id="practiceHost"></div>
+  <div id="practiceHost">
+    <button id="practiceEdit" class="btn sub" type="button" aria-haspopup="dialog">選択肢を編集</button>
+  </div>
   <div id="preview"></div>
   <form id="entryForm" autocomplete="off">
     <div id="entryActions">
@@ -695,6 +702,17 @@ body.editingRow #bar { display: none; }
 </div>
 <!-- 2026.11.16 Ver.4.0 追加：写真の選択（隠し入力）と拡大表示 -->
 <input id="photoFile" type="file" accept="image/*" multiple hidden>
+<dialog id="practiceDialog" aria-labelledby="practiceTitle">
+  <form id="practiceForm">
+    <h2 id="practiceTitle">練習の選択肢</h2>
+    <label for="practiceNames">1行に1つずつ、練習名を書いてください。</label>
+    <textarea id="practiceNames" class="editorMemo" rows="6" lang="ja"></textarea>
+    <div class="ebtns">
+      <button class="btn" type="submit">保存</button>
+      <button id="practiceCancel" class="btn sub" type="button" autofocus>取消</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="photoDraft" aria-labelledby="photoDraftTitle">
   <form id="photoDraftForm">
     <h2 id="photoDraftTitle">コメントを付けますか？</h2>
@@ -1227,12 +1245,14 @@ body.editingRow #bar { display: none; }
   }
 
   // ---------- 2026.11.16 追加：練習内容の選択（下の入力欄と修正欄で共用） ----------
-  // 基本の選択肢 ＋ これまでに手入力した練習内容 ＋「その他」
+  // 編集済みの選択肢に、まだ一覧にない記録済みの練習名を加える。
   function practiceList() {
-    var list = PRACTICES.slice();
+    var options = state.practiceOptions;
+    var list = options ? options.names.slice() : PRACTICES.slice();
+    var hidden = options ? options.hidden : [];
     state.pages.forEach(function (p) {
       (Array.isArray(p.entries) ? p.entries : []).forEach(function (e) {
-        if (e && e.practice && e.practice !== OTHER && list.indexOf(e.practice) < 0) list.push(e.practice);
+        if (e && e.practice && e.practice !== OTHER && !hidden.includes(e.practice) && !list.includes(e.practice)) list.push(e.practice);
       });
     });
     return list;
@@ -1253,7 +1273,10 @@ body.editingRow #bar { display: none; }
       var head = el('option', '', '▼ 何の練習？');
       head.value = '';
       sel.appendChild(head);
-      practiceList().forEach(function (t) {
+      var choices = practiceList();
+      // 一覧から外した練習名も、過去の記録を修正するときは表示する。
+      if (v && v !== OTHER && !choices.includes(v)) choices.push(v);
+      choices.forEach(function (t) {
         var o = el('option', '', t);
         o.value = t;
         sel.appendChild(o);
@@ -1480,10 +1503,39 @@ body.editingRow #bar { display: none; }
 
   // 2026.11.16 追加：下の入力欄の練習内容（前回の選択を state.lastPractice から引き継ぐ）
   var barPractice = buildPracticeControl(state.lastPractice);
-  $('practiceHost').appendChild(barPractice.root);
+  $('practiceHost').prepend(barPractice.root);
   // 2026.11.17 Ver.4.2 追加：練習を選び直したら、入力欄の上の赤いメッセージを消す（タイムの確認表示に戻す）
   barPractice.onChange = function () { if (entry._rules) entry._rules.show(); };
   function syncBarPractice() { barPractice.set(state.lastPractice); }
+
+  var practiceDialog = $('practiceDialog');
+  var practiceNames = $('practiceNames');
+  $('practiceEdit').addEventListener('click', function () {
+    practiceNames.value = practiceList().join('\n');
+    practiceDialog.showModal();
+  });
+  $('practiceCancel').addEventListener('click', function () { practiceDialog.close(); });
+  $('practiceForm').addEventListener('submit', function (event) {
+    event.preventDefault();
+    var names = Array.from(new Set(practiceNames.value.split('\n').map(function (name) { return name.trim(); })))
+      .filter(function (name) { return name && name !== OTHER; });
+    var previous = state.practiceOptions;
+    var previousLast = state.lastPractice;
+    var selected = barPractice.get();
+    var hidden = Array.from(new Set((previous ? previous.hidden : []).concat(practiceList())))
+      .filter(function (name) { return !names.includes(name); });
+    state.practiceOptions = { names: names, hidden: hidden };
+    state.lastPractice = names.includes(selected) ? selected : (names.includes(previousLast) ? previousLast : '');
+    if (!save()) {
+      state.practiceOptions = previous;
+      state.lastPractice = previousLast;
+      return;
+    }
+    syncBarPractice();
+    if (barPractice.onChange) barPractice.onChange();
+    practiceDialog.close();
+    toast('練習の選択肢を保存しました');
+  });
 
   // ---------- 描画 ----------
   // 2026.11.16 変更：選んだ日付のページ（＝場所）を一覧にする
